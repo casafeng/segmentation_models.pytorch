@@ -165,23 +165,24 @@ class SegmentationModel(torch.nn.Module, SMPHubMixin):
         if not isinstance(mode, bool):
             raise ValueError("training mode is expected to be boolean")
         self.training = mode
-        for name, module in self.named_children():
-            # skip encoder if it is frozen
-            if self._is_encoder_frozen and name == "encoder":
-                continue
+        for module in self.children():
             module.train(mode)
+        if self._is_encoder_frozen:
+            self._set_encoder_norm_layers_training(False)
         return self
 
-    def _set_encoder_trainable(self, mode: bool):
-        for param in self.encoder.parameters():
-            param.requires_grad = mode
-
+    def _set_encoder_norm_layers_training(self, mode: bool):
         for module in self.encoder.modules():
             # _NormBase is the common base of classes like _InstanceNorm
             # and _BatchNorm that track running stats
             if isinstance(module, torch.nn.modules.batchnorm._NormBase):
                 module.train(mode)
 
+    def _set_encoder_trainable(self, mode: bool):
+        for param in self.encoder.parameters():
+            param.requires_grad = mode
+
+        self._set_encoder_norm_layers_training(mode)
         self._is_encoder_frozen = not mode
 
     def freeze_encoder(self):

@@ -68,3 +68,26 @@ def test_freeze_encoder_stops_running_stats():
 
     torch.testing.assert_close(orig_mean, bn.running_mean)
     torch.testing.assert_close(orig_var, bn.running_var)
+
+
+def test_frozen_encoder_follows_train_and_eval():
+    # mit_b0 encoder has DropPath layers, which are stochastic in training mode
+    model = smp.Unet(encoder_name="mit_b0", encoder_weights=None)
+    norm_class = torch.nn.modules.batchnorm._NormBase
+
+    model.train()
+    model.freeze_encoder()
+
+    # eval() should switch the whole model, including the frozen encoder
+    model.eval()
+    assert not any(m.training for m in model.modules())
+
+    # train() should switch everything back, except for the frozen norm layers
+    model.train()
+    for m in model.encoder.modules():
+        assert m.training != isinstance(m, norm_class)
+
+    # predict() should be deterministic
+    x = torch.randn(1, 3, 64, 64)
+    torch.testing.assert_close(model.predict(x), model.predict(x))
+    assert not any(m.training for m in model.modules())
